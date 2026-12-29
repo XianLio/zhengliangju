@@ -99,17 +99,43 @@ function rank(raw,db,scores){
   return {line,ref,meaning,score,sem,external:i>=end,idiom:ref==='成语'}
  });
  const sort=(a,b)=>b.score-a.score;
+ const proverb='车到山前必有路，船到桥头自然直。';
+ const sayings=[{line:proverb,ref:'俗语',meaning:'车行至山前，自会找到通路；船靠近桥洞，船身自然调直。比喻不必过早发愁，到时候总会有解决的办法。',score:0}];
+ const direct=[];
+ function match(item){
+  const t=norm(item.line),title=norm(item.ref.split('《')[1]||'');
+  let priority=literal===t?6:literal.length>=3&&t.includes(literal)?5:
+   title&&(literal===title||literal===norm(item.ref))?4:literal.length>=4&&t.length>=4&&literal.includes(t)?3:0;
+  if(priority)direct.push({...item,priority})
+ }
+ if(literal) [...sayings,...items].forEach(match);
+ if(literal.length>=4&&!direct.some(r=>r.priority>=5)){
+  for(const [ref,[full,translation]] of Object.entries(window.works)){
+   if(!norm(full).includes(literal))continue;
+   const sections=full.match(/[^。！？]+[。！？]?/g)||[full];
+   let line='',start=norm(full).indexOf(literal),offset=0;
+   for(const part of sections){
+    offset+=norm(part).length;
+    if(offset>start)line+=part;
+    if(offset>=start+literal.length)break
+   }
+   direct.push({ref,line,priority:5,score:1,whole:true,meaning:translation})
+  }
+ }
+ direct.sort((a,b)=>b.priority-a.priority||Number(!!a.external)-Number(!!b.external)||b.score-a.score);
  const candidates=items.slice(0,end).sort(sort).slice(0,50);
- const picks=[];
- if(!/[一-鿿]/.test(literal)&&!literal.includes('emo')||candidates[0].score<(scores ? .41 : .10))return [[],[]];
+ const picks=direct.slice(0,1);
+ if(picks[0]?.external&&window.works[picks[0].ref]){
+  picks[0]={...picks[0],meaning:window.works[picks[0].ref][1],external:false,whole:true}
+ }
+ if(!picks.length&&(!/[一-鿿]/.test(literal)&&!literal.includes('emo')||candidates[0].score<(scores ? .41 : .10)))return [];
  while(picks.length<5&&candidates.length){
   const best=candidates.shift();
-  if(picks.some(p=>best.ref!=='成语'&&best.ref===p.ref))continue;
+  if(picks.some(p=>best.line===p.line||best.ref!=='成语'&&best.ref===p.ref))continue;
   if(best.idiom&&picks.filter(p=>p.idiom).length>=2&&candidates.some(p=>!p.idiom))continue;
   picks.push(best)
  }
- const related=items.slice(end).sort(sort).filter((x,i,a)=>i<50&&a.slice(0,i).every(p=>p.ref!==x.ref)).slice(0,5);
- return [picks,related]
+ return picks
 }
 const resize=()=>{field.style.height='30px';field.style.height=field.scrollHeight+'px'};
 field.oninput=()=>{resize();field.setCustomValidity('')};
@@ -121,19 +147,56 @@ document.querySelectorAll('aside button').forEach(b=>b.onclick=()=>{field.value=
 function elem(tag,text,parent){
  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
 }
-function draw(parent,rows){
- rows.forEach(({line,ref,meaning,external,idiom},i)=>{
- const art=elem('article','',parent),row=elem('button','',art),detail=elem('section','',art);
- row.className='row';row.setAttribute('aria-expanded','false');
- detail.id=(external?'ext':'d')+i;detail.hidden=true;row.setAttribute('aria-controls',detail.id);
- elem('b','0'+(i+1),row);elem('small',ref,elem('span',line,row));
- if(external){
-  const a=elem('a','查看全篇与译注 ↗',detail);
+const reader=$('#reader');
+reader.querySelector('button').onclick=()=>reader.close();
+reader.onclick=e=>{
+ const box=reader.getBoundingClientRect();
+ if(e.target===reader&&(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom))reader.close()
+};
+function openWork({line,ref,external,meaning}){
+ const content=$('#reading');content.replaceChildren();
+ const entry=window.works[ref];
+ const [text,translation,excerpt]=entry||[window.originals[meaning],'',false];
+ const [author,title]=ref.replace(/》$/,'').split('《');
+ $('#kind').textContent=excerpt?'原文 · 节选':'原文 · 全篇';
+ elem('h2',title||ref,content).id='workName';
+ if(author)elem('div',author,content).className='by';
+ const orig=elem('div','',content);
+ const verse=text.length<160&&!excerpt&&!/序|铭|记|答谢/.test(ref);
+ orig.className='original'+(verse?' verse':'');
+ const parts=text.match(/[^。！？]+[。！？]*[”’]?/g)||[text];
+ const visible=parts.map((p,i)=>p+(!verse&&p.length<60&&i%3!==2?'':'\n')).join('').trim();
+ const hit=norm(line).slice(0,80).split('').join('[，。！？、；：、”“「」\\s]*');
+ const pos=visible.match(new RegExp(hit));
+ if(pos){
+  orig.append(visible.slice(0,pos.index));elem('mark',pos[0],orig);
+  orig.append(visible.slice(pos.index+pos[0].length))
+ }else orig.textContent=visible;
+ if(translation){
+  elem('h3',excerpt?'选段译文':translation.length>260||text.length>360?'白话意译':'译文',content);
+  elem('div',translation.length>220?translation.replace(/([^。！？]+[。！？][^。！？]+[。！？])/g,'$1\n'):translation,content).className='translation'
+ }else if(external){
+  const a=elem('a','前往古诗文网查看译注 ↗',content);
   a.href='https://www.gushiwen.cn/shiwenv_'+meaning+'.aspx';a.target='_blank';a.rel='noopener noreferrer';
- }else{elem('b',idiom?'释义　':'译文　',detail);detail.append(meaning)}
+ }
+ reader.showModal();reader.scrollTop=0
+}
+function draw(parent,rows){
+ rows.forEach((item,i)=>{
+ const {line,ref,meaning,external,idiom}=item;
+ const art=elem('article','',parent),row=elem('button','',art);
+ row.className='row';row.setAttribute('aria-expanded','false');
+ elem('b','0'+(i+1),row);elem('span',line,row);
+ const book=window.works[ref]||external;
+ const credit=elem(book?'button':'small',ref,art);credit.className='credit';
+ if(book){credit.setAttribute('aria-haspopup','dialog');credit.onclick=()=>openWork(item)}
+ const detail=elem('section','',art);
+ detail.id='d'+i;detail.hidden=true;row.setAttribute('aria-controls',detail.id);
+ if(external)elem('button','查看原文与译注',detail).onclick=()=>openWork(item);
+ else{elem('b',idiom||!book?'释义　':item.whole?'篇意　':'译文　',detail);detail.append(meaning)}
  row.onclick=()=>{
  const open=detail.hidden;
- list.querySelectorAll('section').forEach(d=>{d.hidden=true;d.previousElementSibling.setAttribute('aria-expanded','false')});
+ list.querySelectorAll('section').forEach(d=>{d.hidden=true;d.parentElement.querySelector('.row').setAttribute('aria-expanded','false')});
  detail.hidden=!open;row.setAttribute('aria-expanded',String(open))
  };
  const copy=elem('button','复制原句',detail);
@@ -155,13 +218,11 @@ $('form').onsubmit=async e=>{
  elem('button','先用关键词查找',statusBox).onclick=()=>{version++;render(null)}
  },950);
  function render(scores){
- const [picks,related]=rank(q,db,scores);
+ const picks=rank(q,db,scores);
  list.replaceChildren();
- statusBox.textContent=picks.length?(scores?'寻得五句':'关键词匹配')+' · 点选原句查看译文':'暂时没找到贴切的句子。试着写出具体的景物或心情。';
+ statusBox.textContent=picks.length?(scores?'寻得五句':'关键词匹配')+' · 点原句看简译，点篇名读原文':'暂时没找到贴切的句子。试着写出具体的景物或心情。';
  draw(list,picks);
- if(related.length&&scores){
- const extra=elem('details','',list);elem('summary','延伸阅读 · 再看五句古诗文',extra);draw(extra,related)
- }
+
  }
  const theme=aliases.find(([r])=>r.test(norm(q)))?.[1];
  const scores=location.protocol==='file:'?null:await infer(theme ? theme+'。'+q : q,id);clearTimeout(note);
