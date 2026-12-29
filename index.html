@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>何以言 · 此情此景，古人何以言之？</title>
+<title>整两句 · 把大白话换成古诗词。</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#243934;--red:#a53824;--light:#626e64;--rule:#d8d6c9}
@@ -71,19 +71,34 @@ h3{font-size:16px;letter-spacing:3px;color:var(--red);margin:24px 0 9px;border-t
 .translation{line-height:1.95;font-size:16px;white-space:pre-line}
 #reader a{color:var(--red);display:inline-block;margin-top:16px;font-size:14px}
 @media(max-width:600px){.row b{width:30px}.credit,section{margin-left:30px}.original{font-size:clamp(15px,4.35vw,18px)}#status{font-size:13px}}
+body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
+main{margin:0 auto;padding-bottom:38px}
+footer{margin-top:auto;padding:20px 16px 24px;text-align:center;color:var(--light);font-size:14px}
+#tip{border-bottom:1px solid #aeb3a4;padding:2px 6px}
+#tipDialog{text-align:center;border-radius:6px;width:min(330px,90vw);max-height:88dvh}
+#tipDialog img{width:220px;max-width:100%;height:auto;margin:14px auto 0}
+#tipDialog .tip-note{font-size:14px;color:var(--light);margin:10px 0 0}
 </style>
 <canvas aria-hidden="true"></canvas>
 <nav><button id="info">关于</button></nav>
 <main>
-<h1><button id="home" aria-label="何以言，返回首页">何以言<i>拾句</i></button></h1>
-<p>此情此景，古人何以言之？</p>
+<h1><button id="home" aria-label="整两句，返回首页">整两句<i>拾句</i></button></h1>
+<p>把大白话换成古诗词。</p>
 <form><textarea rows="1" maxlength="300" aria-label="写下此刻的感受" placeholder="写下此刻的感受…" required></textarea><button id="go">寻句</button></form>
 <aside><button>山上的雪真美</button><button>忽然有点想家</button><button>一个人也很自在</button></aside>
 <div id="status" role="status"></div><div id="list"></div>
 </main>
-<dialog>何以言 · 第三版<br><br>输入白话、诗句或篇名。点原句查看简译，点带下划线的作者和篇名阅读原文。部分典籍展示所引章节，补充篇目的译注可从弹窗前往原站阅读。<br><br>语义模型首次下载约 40 MB，在本地运行。也可用关键词查找。<button>知道了</button></dialog>
+<footer><button id="tip" type="button" aria-haspopup="dialog">打赏小二</button></footer>
+<dialog>整两句 · v0.4<br><br>输入白话、诗句或篇名。点原句查看简译，点带下划线的作者和篇名阅读原文。部分典籍展示所引章节，补充篇目的译注可从弹窗前往原站阅读。<br><br>语义模型首次下载约 40 MB，在本地运行。也可用关键词查找。<button>知道了</button></dialog>
 <dialog id="reader" aria-labelledby="workName"><header><span id="kind"></span><button aria-label="关闭原文" autofocus>×</button></header><div id="reading"></div></dialog>
+<dialog id="tipDialog" aria-labelledby="tipTitle"><h2 id="tipTitle">打赏小二</h2><div class="tip-note" id="tipNote" role="status">感谢支持！</div><img id="tipQR" alt="支付宝收款二维码" hidden><button type="button" id="closeTip">关上</button></dialog>
 <script>
+const tipDialog=document.getElementById('tipDialog'),tipQR=document.getElementById('tipQR'),tipNote=document.getElementById('tipNote');
+document.getElementById('tip').onclick=()=>{tipDialog.showModal();tipQR.hidden=true;tipNote.textContent='正在加载收款码…';tipQR.src='alipay-qr.png'};
+tipQR.onload=()=>{tipQR.hidden=false;tipNote.textContent='支付宝扫码，金额随意。感谢支持！'};
+tipQR.onerror=()=>{tipQR.hidden=true;tipNote.textContent='打赏暂未开放，感谢你的心意！'};
+document.getElementById('closeTip').onclick=()=>tipDialog.close();
+tipDialog.onclick=e=>{const r=tipDialog.getBoundingClientRect();if(e.target===tipDialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))tipDialog.close()};
 // 水墨远山
 function paint(){
  const c=document.querySelector('canvas'),g=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight;
